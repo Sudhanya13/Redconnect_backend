@@ -56,12 +56,66 @@ app.get("/users", async (req, res) => {
 
 app.get("/donationRequests", async (req, res) => {
   try {
-    const cursor = donationRequests.find({});
+    const donorId =
+      typeof req.query.donorId === "string" ? req.query.donorId.trim() : "";
+    const cursor = donationRequests
+      .find(donorId ? { donorId } : {})
+      .sort({ createdAt: -1 });
     const result = await cursor.toArray();
 
     res.send(result);
   } catch (err) {
-    res.status(500).send({ message: "Failed to fetch users" });
+    console.error("Failed to fetch donation requests:", err);
+    res.status(500).send({ message: "Failed to fetch donation requests" });
+  }
+});
+
+app.post("/create", async (req, res) => {
+  const body = req.body ?? {};
+  const requiredFields = [
+    "patientName",
+    "bloodGroup",
+    "requiredBy",
+    "hospital",
+    "contactNumber",
+    "state",
+    "district",
+    "subdistrict",
+    "donorId",
+    "donorName",
+  ];
+  const request = Object.fromEntries(
+    requiredFields.map((field) => [
+      field,
+      typeof body[field] === "string" ? body[field].trim() : "",
+    ]),
+  );
+  const unitsNeeded = Number(body.unitsNeeded);
+
+  if (requiredFields.some((field) => !request[field])) {
+    return res.status(400).json({ message: "Please provide all required fields." });
+  }
+  if (!Number.isInteger(unitsNeeded) || unitsNeeded < 1) {
+    return res.status(400).json({ message: "Units needed must be a positive whole number." });
+  }
+  if (Number.isNaN(Date.parse(request.requiredBy))) {
+    return res.status(400).json({ message: "Please provide a valid required-by date." });
+  }
+
+  const donationRequest = {
+    ...request,
+    unitsNeeded,
+    details: typeof body.details === "string" ? body.details.trim() : "",
+    status: "pending",
+    createdAt: new Date(),
+  };
+
+  try {
+    const result = await donationRequests.insertOne(donationRequest);
+    return res.status(201).json({ ...donationRequest, _id: result.insertedId });
+  } catch (err) {
+    console.error("Failed to create donation request:", err);
+    return res.status(500).json({ message: "Failed to create donation request." });
   }
 });
 // get the latest 3 requests api

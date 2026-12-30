@@ -1,7 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
-import { MongoClient } from "mongodb";
+import { MongoClient, ObjectId } from "mongodb";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -34,6 +34,96 @@ const database = connectedclient.db("Redconnect");
 // Collections
 const users = database.collection("user");
 const donationRequests = database.collection("DonationRequests");
+const funds = database.collection("funds");
+
+app.get("/admin/stats", async (req, res) => {
+  try {
+    const [totalDonors, totalFundingResult, totalRequests] = await Promise.all([
+      users.countDocuments({
+        $or: [{ role: "donor" }, { role: { $exists: false } }],
+      }),
+      funds
+        .aggregate([
+          {
+            $group: {
+              _id: null,
+              total: { $sum: "$amount" },
+            },
+          },
+        ])
+        .toArray(),
+      donationRequests.countDocuments(),
+    ]);
+
+    res.send({
+      totalDonors,
+      totalFunding: Number(totalFundingResult[0]?.total ?? 0),
+      totalRequests,
+    });
+  } catch (err) {
+    console.error("Failed to fetch admin statistics:", err);
+    res.status(500).send({ message: "Failed to fetch admin statistics" });
+  }
+});
+
+app.get("/admin/users", async (req, res) => {
+  try {
+    const { status } = req.query;
+    if (status && !["active", "blocked"].includes(status)) {
+      return res.status(400).send({ message: "Invalid user status filter." });
+    }
+
+    const filter = status ? { status } : {};
+    const result = await users
+      .find(filter, {
+        projection: {
+          name: 1,
+          email: 1,
+          image: 1,
+          bloodGroup: 1,
+          role: 1,
+          status: 1,
+          district: 1,
+          subdistrict: 1,
+        },
+      })
+      .toArray();
+
+    res.send(result);
+  } catch (err) {
+    console.error("Failed to fetch admin users:", err);
+    res.status(500).send({ message: "Failed to fetch users" });
+  }
+});
+
+app.patch("/admin/users/:id/status", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body ?? {};
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ message: "Invalid user ID" });
+    }
+
+    if (!["active", "blocked"].includes(status)) {
+      return res.status(400).send({ message: "Invalid user status" });
+    }
+
+    const result = await users.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { status } },
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).send({ message: "User not found" });
+    }
+
+    res.send({ message: `User ${status} successfully` });
+  } catch (err) {
+    console.error("Failed to update user status:", err);
+    res.status(500).send({ message: "Failed to update user status" });
+  }
+});
 
 // Basic GET route
 app.get("/", (req, res) => {
@@ -43,11 +133,23 @@ app.get("/", (req, res) => {
 // GET all users
 app.get("/users", async (req, res) => {
   try {
-    const cursor = users.find({});
+    const cursor = users.find(
+      {},
+      {
+        projection: {
+          name: 1,
+          email: 1,
+          bloodGroup: 1,
+          role: 1,
+          status: 1,
+        },
+      },
+    );
     const result = await cursor.toArray();
 
     res.send(result);
   } catch (err) {
+    console.error("Failed to fetch users:", err);
     res.status(500).send({ message: "Failed to fetch users" });
   }
 });

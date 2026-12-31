@@ -31,6 +31,14 @@ const connectedclient = await connectToMongoDB();
 // Database
 const database = connectedclient.db("Redconnect");
 
+try {
+  await database.createCollection("funds");
+} catch (err) {
+  if (err.code !== 48) {
+    throw err;
+  }
+}
+
 // Collections
 
 const users = database.collection("user");
@@ -414,6 +422,51 @@ app.get("/users", async (req, res) => {
   } catch (err) {
     console.error("Failed to fetch users:", err);
     res.status(500).send({ message: "Failed to fetch users" });
+  }
+});
+
+app.get("/funds", async (req, res) => {
+  try {
+    const paidFundsFilter = {
+      $or: [
+        { paymentStatus: "paid" },
+        { paymentStatus: { $exists: false } },
+      ],
+    };
+    const [result, totalResult] = await Promise.all([
+      funds
+        .find(paidFundsFilter, {
+          projection: {
+            donorName: 1,
+            donorEmail: 1,
+            amount: 1,
+            currency: 1,
+            createdAt: 1,
+            paymentStatus: 1,
+          },
+        })
+        .sort({ createdAt: -1 })
+        .toArray(),
+      funds
+        .aggregate([
+          { $match: paidFundsFilter },
+          {
+            $group: {
+              _id: null,
+              total: { $sum: "$amount" },
+            },
+          },
+        ])
+        .toArray(),
+    ]);
+
+    res.send({
+      funds: result,
+      totalFunding: Number(totalResult[0]?.total ?? 0),
+    });
+  } catch (err) {
+    console.error("Failed to fetch paid contributions:", err);
+    res.status(500).send({ message: "Failed to fetch paid contributions." });
   }
 });
 

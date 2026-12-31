@@ -56,13 +56,21 @@ async function requireDonor(req, res, next) {
       { email: req.donor.email },
       { projection: { role: 1, status: 1 } },
     );
-    if (!user || (user.role && user.role !== "donor") || user.status === "blocked") {
-      return res.status(403).send({ message: "An active donor account is required." });
+    if (
+      !user ||
+      (user.role && user.role !== "donor") ||
+      user.status === "blocked"
+    ) {
+      return res
+        .status(403)
+        .send({ message: "An active donor account is required." });
     }
     return next();
   } catch (error) {
     console.error("Failed to validate donor account:", error);
-    return res.status(500).send({ message: "Unable to validate donor account." });
+    return res
+      .status(500)
+      .send({ message: "Unable to validate donor account." });
   }
 }
 
@@ -76,10 +84,7 @@ function pendingDonationFilter() {
       { donationStatus: "pending" },
       {
         status: "pending",
-        $or: [
-          { donationStatus: { $exists: false } },
-          { donationStatus: null },
-        ],
+        $or: [{ donationStatus: { $exists: false } }, { donationStatus: null }],
       },
     ],
   };
@@ -91,10 +96,7 @@ function inProgressDonationFilter() {
       { donationStatus: "inprogress" },
       {
         status: "inprogress",
-        $or: [
-          { donationStatus: { $exists: false } },
-          { donationStatus: null },
-        ],
+        $or: [{ donationStatus: { $exists: false } }, { donationStatus: null }],
       },
     ],
   };
@@ -202,7 +204,10 @@ function getEditableDonationFields(body) {
   };
   for (const [field, maximum] of Object.entries(maximumLengths)) {
     if (Object.hasOwn(updates, field) && updates[field].length > maximum) {
-      return { updates, error: `${field} must be ${maximum} characters or fewer.` };
+      return {
+        updates,
+        error: `${field} must be ${maximum} characters or fewer.`,
+      };
     }
   }
 
@@ -244,7 +249,10 @@ function getEditableDonationFields(body) {
   if (Object.hasOwn(updates, "unitsNeeded")) {
     const unitsNeeded = Number(updates.unitsNeeded);
     if (!Number.isInteger(unitsNeeded) || unitsNeeded < 1) {
-      return { updates, error: "Units needed must be a positive whole number." };
+      return {
+        updates,
+        error: "Units needed must be a positive whole number.",
+      };
     }
     updates.unitsNeeded = unitsNeeded;
   }
@@ -374,7 +382,9 @@ app.get("/users", async (req, res) => {
         return res.status(400).send({ message: "Invalid donor search term." });
       }
       if (search.trim()) {
-        const escapedSearch = search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const escapedSearch = search
+          .trim()
+          .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         filters.name = { $regex: escapedSearch, $options: "i" };
       }
     }
@@ -412,46 +422,45 @@ app.get("/users", async (req, res) => {
 app.get("/donationRequests/pending", async (req, res) => {
   try {
     const result = await donationRequests
-      .find(
-        pendingDonationFilter(),
-        {
-          projection: {
-            recipientName: 1,
-            patientName: 1,
-            patient_name: 1,
-            "patient-name": 1,
-            recipientDistrict: 1,
-            district: 1,
-            recipientUpazila: 1,
-            subdistrict: 1,
-            recipientState: 1,
-            state: 1,
-            hospitalName: 1,
-            hospital: 1,
-            fullAddress: 1,
-            location: 1,
-            bloodGroup: 1,
-            bloodgroup: 1,
-            blood_group: 1,
-            "blood-group": 1,
-            donationDate: 1,
-            requiredBy: 1,
-            requiredDate: 1,
-            created_at: 1,
-            donationTime: 1,
-            unitsNeeded: 1,
-            donationStatus: 1,
-            status: 1,
-            createdAt: 1,
-          },
+      .find(pendingDonationFilter(), {
+        projection: {
+          recipientName: 1,
+          patientName: 1,
+          patient_name: 1,
+          "patient-name": 1,
+          recipientDistrict: 1,
+          district: 1,
+          recipientUpazila: 1,
+          subdistrict: 1,
+          recipientState: 1,
+          state: 1,
+          hospitalName: 1,
+          hospital: 1,
+          fullAddress: 1,
+          location: 1,
+          bloodGroup: 1,
+          bloodgroup: 1,
+          blood_group: 1,
+          "blood-group": 1,
+          donationDate: 1,
+          requiredBy: 1,
+          requiredDate: 1,
+          created_at: 1,
+          donationTime: 1,
+          unitsNeeded: 1,
+          donationStatus: 1,
+          status: 1,
+          createdAt: 1,
         },
-      )
+      })
       .sort({ createdAt: -1 })
       .toArray();
     res.send(result.map(toPublicDonationRequest));
   } catch (err) {
     console.error("Failed to fetch pending donation requests:", err);
-    res.status(500).send({ message: "Failed to fetch pending donation requests" });
+    res
+      .status(500)
+      .send({ message: "Failed to fetch pending donation requests" });
   }
 });
 
@@ -512,7 +521,9 @@ app.patch("/donationRequests/:id/donate", requireDonor, async (req, res) => {
       return res.status(404).send({ message: "Donation request not found." });
     }
     if (request.requesterEmail?.toLowerCase() === req.donor.email) {
-      return res.status(403).send({ message: "You cannot donate to your own request." });
+      return res
+        .status(403)
+        .send({ message: "You cannot donate to your own request." });
     }
 
     const result = await donationRequests.updateOne(
@@ -542,44 +553,62 @@ app.patch("/donationRequests/:id/donate", requireDonor, async (req, res) => {
   }
 });
 
-app.patch("/donor/donationRequests/:id/status", requireDonor, async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { status } = req.body ?? {};
-    if (!validDonationId(id)) {
-      return res.status(400).send({ message: "Invalid donation request ID." });
-    }
-    if (!["done", "canceled"].includes(status)) {
-      return res.status(400).send({ message: "Invalid donation request status." });
-    }
+app.patch(
+  "/donor/donationRequests/:id/status",
+  requireDonor,
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { status } = req.body ?? {};
+      if (!validDonationId(id)) {
+        return res
+          .status(400)
+          .send({ message: "Invalid donation request ID." });
+      }
+      if (!["done", "canceled"].includes(status)) {
+        return res
+          .status(400)
+          .send({ message: "Invalid donation request status." });
+      }
 
-    const result = await donationRequests.updateOne(
-      {
-        _id: new ObjectId(id),
-        requesterEmail: req.donor.email,
-        ...inProgressDonationFilter(),
-      },
-      {
-        $set: { donationStatus: status, updatedAt: new Date() },
-        $unset: { status: "" },
-      },
-    );
-    if (result.matchedCount === 0) {
-      const request = await donationRequests.findOne({ _id: new ObjectId(id) });
-      if (!request) {
-        return res.status(404).send({ message: "Donation request not found." });
+      const result = await donationRequests.updateOne(
+        {
+          _id: new ObjectId(id),
+          requesterEmail: req.donor.email,
+          ...inProgressDonationFilter(),
+        },
+        {
+          $set: { donationStatus: status, updatedAt: new Date() },
+          $unset: { status: "" },
+        },
+      );
+      if (result.matchedCount === 0) {
+        const request = await donationRequests.findOne({
+          _id: new ObjectId(id),
+        });
+        if (!request) {
+          return res
+            .status(404)
+            .send({ message: "Donation request not found." });
+        }
+        if (request.requesterEmail?.toLowerCase() !== req.donor.email) {
+          return res
+            .status(403)
+            .send({ message: "You do not own this donation request." });
+        }
+        return res
+          .status(409)
+          .send({ message: "Only in-progress requests can be updated." });
       }
-      if (request.requesterEmail?.toLowerCase() !== req.donor.email) {
-        return res.status(403).send({ message: "You do not own this donation request." });
-      }
-      return res.status(409).send({ message: "Only in-progress requests can be updated." });
+      res.send({ message: `Donation request marked ${status}.` });
+    } catch (err) {
+      console.error("Failed to update donation request status:", err);
+      res
+        .status(500)
+        .send({ message: "Failed to update donation request status." });
     }
-    res.send({ message: `Donation request marked ${status}.` });
-  } catch (err) {
-    console.error("Failed to update donation request status:", err);
-    res.status(500).send({ message: "Failed to update donation request status." });
-  }
-});
+  },
+);
 
 app.patch("/donor/donationRequests/:id", requireDonor, async (req, res) => {
   try {
@@ -606,9 +635,13 @@ app.patch("/donor/donationRequests/:id", requireDonor, async (req, res) => {
         return res.status(404).send({ message: "Donation request not found." });
       }
       if (request.requesterEmail?.toLowerCase() !== req.donor.email) {
-        return res.status(403).send({ message: "You do not own this donation request." });
+        return res
+          .status(403)
+          .send({ message: "You do not own this donation request." });
       }
-      return res.status(409).send({ message: "Only pending requests can be edited." });
+      return res
+        .status(409)
+        .send({ message: "Only pending requests can be edited." });
     }
     res.send({ message: "Donation request updated successfully." });
   } catch (err) {
@@ -635,9 +668,13 @@ app.delete("/donor/donationRequests/:id", requireDonor, async (req, res) => {
         return res.status(404).send({ message: "Donation request not found." });
       }
       if (request.requesterEmail?.toLowerCase() !== req.donor.email) {
-        return res.status(403).send({ message: "You do not own this donation request." });
+        return res
+          .status(403)
+          .send({ message: "You do not own this donation request." });
       }
-      return res.status(409).send({ message: "Only pending requests can be deleted." });
+      return res
+        .status(409)
+        .send({ message: "Only pending requests can be deleted." });
     }
     res.send({ message: "Donation request deleted successfully." });
   } catch (err) {
@@ -764,3 +801,5 @@ app.get("/admin/donationRequests/latest", async (req, res) => {
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
 });
+
+export default app;

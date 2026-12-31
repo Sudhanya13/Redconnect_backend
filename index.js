@@ -1,3 +1,5 @@
+import dns from "node:dns";
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
@@ -428,10 +430,7 @@ app.get("/users", async (req, res) => {
 app.get("/funds", async (req, res) => {
   try {
     const paidFundsFilter = {
-      $or: [
-        { paymentStatus: "paid" },
-        { paymentStatus: { $exists: false } },
-      ],
+      $or: [{ paymentStatus: "paid" }, { paymentStatus: { $exists: false } }],
     };
     const [result, totalResult] = await Promise.all([
       funds
@@ -848,6 +847,33 @@ app.get("/admin/donationRequests/latest", async (req, res) => {
   } catch (err) {
     console.error("Failed to fetch latest donation requests:", err);
     res.status(500).send({ message: "Failed to fetch donation requests" });
+  }
+});
+
+app.patch("/volunteer/donationRequests/:id/status", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body ?? {};
+    if (!validDonationId(id)) {
+      return res.status(400).send({ message: "Invalid donation request ID." });
+    }
+    if (!["pending", "inprogress", "done", "canceled"].includes(status)) {
+      return res
+        .status(400)
+        .send({ message: "Invalid donation request status." });
+    }
+
+    const result = await donationRequests.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { donationStatus: status } },
+    );
+    if (result.matchedCount === 0) {
+      return res.status(404).send({ message: "Donation request not found." });
+    }
+    res.send({ message: "Donation status updated successfully." });
+  } catch (err) {
+    console.error("Failed to update volunteer donation status:", err);
+    res.status(500).send({ message: "Failed to update donation status." });
   }
 });
 // Start server
